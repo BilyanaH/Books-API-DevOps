@@ -1,4 +1,4 @@
 package com.devops.books.dto;
 
-public class CreateBookRequest {
+public record CreateBookRequest(String title, String author) {
 }
