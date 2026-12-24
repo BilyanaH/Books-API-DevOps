@@ -32,7 +32,7 @@ Course project for *Modern DevOps Practices*, FMI, Sofia University.
 | GitHub Issues and pull requests | Planning and reviewing changes |
 | GitHub Rulesets | Protecting the `main` branch |
 | GitHub Actions | Running the CI pipeline |
-
+| Docker | Packaging the application as an image |
 ## API
 
 | Method | Endpoint | Description | Success | Errors |
@@ -85,6 +85,15 @@ On Windows PowerShell, use `.\mvnw.cmd` instead of `./mvnw`.
 
 - API: http://localhost:8080/api/books
 - Swagger UI: http://localhost:8080/swagger-ui/index.html
+
+## Docker
+
+```bash
+docker build -t books-api:local .
+docker run --rm -p 8080:8080 books-api:local
+```
+
+The Dockerfile uses a multi-stage build: the first stage compiles the application with the JDK, and the final image contains only the JRE and the application. It runs as a non-root user.
 
 ## Tests
 

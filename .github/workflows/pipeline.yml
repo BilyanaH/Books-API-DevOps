@@ -25,3 +25,13 @@ jobs:
 
       - name: Run tests
         run: ./mvnw -B clean test
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t books-api:${{ github.sha }} .
