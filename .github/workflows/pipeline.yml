@@ -35,3 +35,40 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t books-api:${{ github.sha }} .
+
+  deploy:
+    needs: docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t books-api:${{ github.sha }} .
+
+      - name: Create Kubernetes cluster
+        run: kind create cluster --wait 120s
+
+      - name: Load image into the cluster
+        run: kind load docker-image books-api:${{ github.sha }}
+
+      - name: Deploy
+        run: |
+          sed -i 's|books-api:local|books-api:${{ github.sha }}|' k8s/deployment.yml
+          sed -i 's|value: "local"|value: "${{ github.sha }}"|' k8s/deployment.yml
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/books-api --timeout=180s
+
+      - name: Smoke test
+        run: |
+          kubectl port-forward service/books-api 8080:80 &
+          sleep 5
+          curl --fail http://localhost:8080/actuator/health
+          curl --fail http://localhost:8080/api/books
+          test "$(curl --silent http://localhost:8080/api/version)" = "${{ github.sha }}"
+
+      - name: Show details on failure
+        if: failure()
+        run: |
+          kubectl describe pods
+          kubectl logs -l app=books-api
