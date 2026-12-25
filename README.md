@@ -31,13 +31,16 @@ Course project for *Modern DevOps Practices*, FMI, Sofia University.
 | Git | Version control and feature branches |
 | GitHub Issues and pull requests | Planning and reviewing changes |
 | GitHub Rulesets | Protecting the `main` branch |
-| GitHub Actions | Running the CI pipeline |
-| Docker | Packaging the application as an image |
-| Kubernetes | Running and updating the application |
-| minikube | Local Kubernetes cluster |
-| kind | Temporary Kubernetes cluster in the pipeline |
+| GitHub Actions | Running the CI/CD pipeline |
 | SonarQube Cloud | Static code analysis (SAST) and quality gate |
 | JaCoCo | Measuring test coverage |
+| Docker | Packaging the application as an image |
+| Trivy | Scanning the Docker image for known vulnerabilities |
+| GitHub Container Registry | Storing the scanned images |
+| Kubernetes | Running and updating the application |
+| kind | Temporary Kubernetes cluster in the pipeline |
+| minikube | Running Kubernetes locally for development and the demo |
+
 ## API
 
 | Method | Endpoint | Description | Success | Errors |
@@ -74,6 +77,10 @@ src/main/java/com/devops/books/
 ├── model/        the Book record
 ├── dto/          request bodies
 └── exception/    errors mapped to HTTP status codes
+ 
+k8s/              Kubernetes manifests
+.github/workflows CI/CD pipeline
+Dockerfile        image definition
 ```
 
 ## Running locally
@@ -98,7 +105,7 @@ docker build -t books-api:local .
 docker run --rm -p 8080:8080 books-api:local
 ```
 
-The Dockerfile uses a multi-stage build: the first stage compiles the application with the JDK, and the final image contains only the JRE and the application. It runs as a non-root user.
+The Dockerfile uses a multi-stage build: the first stage compiles the application with the JDK, and the final image contains only the JRE and the application. It is based on Alpine Linux to keep the image small and reduce the number of packages that can have vulnerabilities. The application runs as a non-root user.
 
 ## Kubernetes
 
@@ -134,6 +141,8 @@ During an update, a new pod must be ready before an old one is stopped, so the a
 | `BookControllerTest` | Endpoints, HTTP status codes and JSON responses, using MockMvc without starting a server |
 | `VersionControllerTest` | The version endpoint returns the configured version |
 
+Test coverage is measured with JaCoCo. After `./mvnw clean verify`, the report is in `target/site/jacoco/index.html`.
+
 The controller tests use the real `BookService` instead of a mock, because it is fast and has no external dependencies.
 
 ## Development workflow
@@ -155,23 +164,46 @@ The `main` branch is protected by a GitHub ruleset that applies to everyone, inc
 | Rule | Effect |
 |---|---|
 | Require a pull request before merging | Nobody can push directly to `main` |
-| Require status checks to pass | A pull request can be merged only when the `test` check is green |
+| Require status checks to pass | A pull request can be merged only when `test`, `sonar` and `docker` are green |
 | Block force pushes | The history of `main` cannot be rewritten |
 | Restrict deletions | `main` cannot be deleted |
-| Require status checks to pass | A pull request can be merged only when `test`, `docker` and `deploy` are green |
 
 No approvals are required, because the project has a single developer and GitHub does not allow approving your own pull request.
 
 ## CI/CD pipeline
 
-Defined in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml). It runs on every pull request to `main` and again after each merge.
+Defined in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml). Each job starts only if the previous one succeeds:
+
+```
+test -> sonar -> docker -> deploy
+```
 
 | Job | Purpose |
 |---|---|
 | `test` | Compiles the project and runs all tests |
 | `sonar` | Analyses the code and fails if the quality gate is not met |
-| `docker` | Builds the Docker image, only if the analysis passes |
-| `deploy` | Deploys to a temporary kind cluster and runs a smoke test |
+| `docker` | Builds the image, scans it with Trivy and pushes it to GHCR |
+| `deploy` | Deploys the scanned image to a temporary kind cluster and runs a smoke test |
 
-The workflow has read-only access to the repository (`contents: read`), following the principle of least privilege.
-The smoke test checks the health endpoint, the books endpoint and that `/api/version` returns the current commit.
+Not every step runs in a pull request:
+
+| Step | Pull request | After merge to `main` |
+|---|---|---|
+| Tests and SonarQube analysis | Yes | Yes |
+| Image build and Trivy scan | Yes | Yes |
+| Push to GHCR | No | Yes |
+| Deploy to Kubernetes | No | Yes |
+
+The image is built once per run and tagged with the commit SHA, so the image deployed to Kubernetes is exactly the one that was scanned. The smoke test checks the health endpoint, the books endpoint and that `/api/version` returns the current commit.
+
+## Security
+
+| Check | What it covers | When it fails |
+|---|---|---|
+| SonarQube Cloud (SAST) | The source code of this project | The quality gate is not met |
+| Trivy | The base image and third-party libraries | A HIGH or CRITICAL vulnerability has a fix available |
+
+- The SonarQube token is stored in GitHub Secrets and never in the code.
+- Each job gets only the permissions it needs. For example, only `docker` can push images.
+- The Trivy action is pinned to a commit hash, because version tags can be changed.
+ 
