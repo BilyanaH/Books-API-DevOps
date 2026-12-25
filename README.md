@@ -4,6 +4,22 @@ A small Spring Boot REST API for keeping a reading list, used to demonstrate an 
 
 Course project for *Modern DevOps Practices*, FMI, Sofia University.
 
+## Solution overview
+
+```mermaid
+flowchart LR
+    A[Issue] --> B[Feature branch] --> C[Pull request]
+    C --> D[Tests]
+    D --> E[SonarQube Cloud]
+    E --> F[Docker build]
+    F --> G[Trivy scan]
+    G -->|after merge to main| H[Push to GHCR]
+    H --> I[Deploy to Kubernetes]
+    I --> J[Smoke test]
+```
+
+If any check fails, the following steps do not run and the pull request cannot be merged.
+
 ## Technologies used
 
 ### Application
@@ -11,7 +27,7 @@ Course project for *Modern DevOps Practices*, FMI, Sofia University.
 | Technology | Used for |
 |---|---|
 | Java 25 | Programming language |
-| Spring Boot 4.1 | Application framework |
+| Spring Boot 4.2 | Application framework |
 | Spring Web | REST endpoints and JSON conversion |
 | Spring Boot Actuator | Health check endpoint |
 | springdoc-openapi | Swagger UI for exploring and trying the API |
@@ -129,6 +145,13 @@ kubectl port-forward service/books-api 8080:80
 
 During an update, a new pod must be ready before an old one is stopped, so the application stays available. Each replica keeps its own books in memory, so the lists can differ between pods.
 
+To see a rolling update, change the version and follow the rollout:
+
+```bash
+kubectl set env deployment/books-api APP_VERSION=v2
+kubectl rollout status deployment/books-api
+```
+
 ## Tests
 
 ```bash
@@ -206,4 +229,24 @@ The image is built once per run and tagged with the commit SHA, so the image dep
 - The SonarQube token is stored in GitHub Secrets and never in the code.
 - Each job gets only the permissions it needs. For example, only `docker` can push images.
 - The Trivy action is pinned to a commit hash, because version tags can be changed.
- 
+
+## Deep dive: SAST
+
+Two open pull requests show how static analysis protects `main`. They are for demonstration only and are not meant to be merged.
+
+| Pull request | Code | Result |
+|---|---|---|
+| [#16](https://github.com/BilyanaH/Books-API-DevOps/pull/16) | Reads a file using a name from the request, without checking it | SonarQube blocks the merge |
+| [#17](https://github.com/BilyanaH/Books-API-DevOps/pull/17) | Accepts only names from a fixed list | All checks pass |
+
+The vulnerability is a **path traversal**: a request with `../pom.xml` as the name reads a file outside the intended folder. SonarQube finds it with taint analysis, which follows user input from where it enters the application (source) to where it can do harm (sink).
+
+The unit tests pass in both cases, which shows that passing tests do not mean that the code is secure.
+
+## Future improvements
+
+- Store the books in PostgreSQL and manage schema changes with Flyway
+- Add an automatic code style check
+- Test the running application for vulnerabilities (DAST)
+- Deploy to a permanent cluster in the cloud, described with Terraform
+- Add monitoring and alerts
