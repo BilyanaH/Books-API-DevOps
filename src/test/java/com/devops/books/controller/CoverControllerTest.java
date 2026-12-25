@@ -10,10 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CoverControllerTest {
 
     @Test
-    void coverReturnsFile() throws Exception {
+    void coverRejectsPathTraversal() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new CoverController()).build();
 
-        mockMvc.perform(get("/api/covers").param("name", "book1.txt"))
-                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/covers").param("name", "../pom.xml"))
+                .andExpect(status().isNotFound());
     }
 }
