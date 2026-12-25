@@ -33,6 +33,10 @@ Course project for *Modern DevOps Practices*, FMI, Sofia University.
 | GitHub Rulesets | Protecting the `main` branch |
 | GitHub Actions | Running the CI pipeline |
 | Docker | Packaging the application as an image |
+| Kubernetes | Running and updating the application |
+| minikube | Local Kubernetes cluster |
+| kind | Temporary Kubernetes cluster in the pipeline |
+
 ## API
 
 | Method | Endpoint | Description | Success | Errors |
@@ -95,6 +99,28 @@ docker run --rm -p 8080:8080 books-api:local
 
 The Dockerfile uses a multi-stage build: the first stage compiles the application with the JDK, and the final image contains only the JRE and the application. It runs as a non-root user.
 
+## Kubernetes
+
+The manifests are in the `k8s` folder:
+
+| File | Purpose |
+|---|---|
+| `deployment.yml` | Runs 2 replicas with rolling updates, health probes and resource limits |
+| `service.yml` | Gives the application a stable address inside the cluster |
+
+To run it locally with minikube:
+
+```bash
+docker build -t books-api:local .
+minikube start
+minikube image load books-api:local
+kubectl apply -f k8s/
+kubectl rollout status deployment/books-api
+kubectl port-forward service/books-api 8080:80
+```
+
+During an update, a new pod must be ready before an old one is stopped, so the application stays available. Each replica keeps its own books in memory, so the lists can differ between pods.
+
 ## Tests
 
 ```bash
@@ -131,17 +157,19 @@ The `main` branch is protected by a GitHub ruleset that applies to everyone, inc
 | Require status checks to pass | A pull request can be merged only when the `test` check is green |
 | Block force pushes | The history of `main` cannot be rewritten |
 | Restrict deletions | `main` cannot be deleted |
+| Require status checks to pass | A pull request can be merged only when `test`, `docker` and `deploy` are green |
 
 No approvals are required, because the project has a single developer and GitHub does not allow approving your own pull request.
 
-## CI pipeline
+## CI/CD pipeline
 
 Defined in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml). It runs on every pull request to `main` and again after each merge.
 
-| Step | Purpose |
+| Job | Purpose |
 |---|---|
-| Checkout code | Downloads the repository to a clean Linux runner |
-| Set up Java | Installs Java 25 and caches Maven dependencies |
-| Run tests | Compiles the project and runs all tests |
+| `test` | Compiles the project and runs all tests |
+| `docker` | Builds the Docker image, only if the tests pass |
+| `deploy` | Deploys to a temporary kind cluster and runs a smoke test |
 
 The workflow has read-only access to the repository (`contents: read`), following the principle of least privilege.
+The smoke test checks the health endpoint, the books endpoint and that `/api/version` returns the current commit.
