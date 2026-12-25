@@ -11,6 +11,7 @@ FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN apk upgrade --no-cache && adduser -S -u 10001 appuser
 COPY --from=build /app/target/*.jar app.jar
+COPY covers covers
 USER appuser
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
