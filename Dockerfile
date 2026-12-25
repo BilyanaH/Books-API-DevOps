@@ -7,9 +7,9 @@ COPY src src
 RUN ./mvnw -B clean package -DskipTests
 
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
-RUN useradd --system --uid 10001 appuser
+RUN apk upgrade --no-cache && adduser -S -u 10001 appuser
 COPY --from=build /app/target/*.jar app.jar
 USER appuser
 EXPOSE 8080

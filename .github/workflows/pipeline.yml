@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  IMAGE: ghcr.io/bilyanah/books-api
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -50,32 +53,59 @@ jobs:
   docker:
     needs: sonar
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Build Docker image
-        run: docker build -t books-api:${{ github.sha }} .
+        run: docker build -t $IMAGE:${{ github.sha }} .
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push image
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker push $IMAGE:${{ github.sha }}
 
   deploy:
     needs: docker
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Build Docker image
-        run: docker build -t books-api:${{ github.sha }} .
+      - name: Pull image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker pull $IMAGE:${{ github.sha }}
 
       - name: Create Kubernetes cluster
         run: kind create cluster --wait 120s
 
       - name: Load image into the cluster
-        run: kind load docker-image books-api:${{ github.sha }}
+        run: kind load docker-image $IMAGE:${{ github.sha }}
 
       - name: Deploy
         run: |
-          sed -i 's|books-api:local|books-api:${{ github.sha }}|' k8s/deployment.yml
+          sed -i "s|image: books-api:local|image: $IMAGE:${{ github.sha }}|" k8s/deployment.yml
           sed -i 's|value: "local"|value: "${{ github.sha }}"|' k8s/deployment.yml
           kubectl apply -f k8s/
           kubectl rollout status deployment/books-api --timeout=180s
