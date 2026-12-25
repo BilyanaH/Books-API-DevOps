@@ -36,7 +36,8 @@ Course project for *Modern DevOps Practices*, FMI, Sofia University.
 | Kubernetes | Running and updating the application |
 | minikube | Local Kubernetes cluster |
 | kind | Temporary Kubernetes cluster in the pipeline |
-
+| SonarQube Cloud | Static code analysis (SAST) and quality gate |
+| JaCoCo | Measuring test coverage |
 ## API
 
 | Method | Endpoint | Description | Success | Errors |
@@ -168,7 +169,8 @@ Defined in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml). I
 | Job | Purpose |
 |---|---|
 | `test` | Compiles the project and runs all tests |
-| `docker` | Builds the Docker image, only if the tests pass |
+| `sonar` | Analyses the code and fails if the quality gate is not met |
+| `docker` | Builds the Docker image, only if the analysis passes |
 | `deploy` | Deploys to a temporary kind cluster and runs a smoke test |
 
 The workflow has read-only access to the repository (`contents: read`), following the principle of least privilege.
