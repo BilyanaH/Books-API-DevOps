@@ -145,12 +145,20 @@ kubectl port-forward service/books-api 8080:80
 
 During an update, a new pod must be ready before an old one is stopped, so the application stays available. Each replica keeps its own books in memory, so the lists can differ between pods.
 
-To see a rolling update, change the version and follow the rollout:
+To see a rolling update, open the application, change the version and follow the rollout:
+
+```bash
+minikube service books-api
+```
+
+In a second terminal:
 
 ```bash
 kubectl set env deployment/books-api APP_VERSION=v2
 kubectl rollout status deployment/books-api
 ```
+
+The new version is then visible at `/api/version`.
 
 ## Tests
 
